@@ -28,6 +28,18 @@ public class MenuScreen extends Screen {
                 () -> AboveHandClient.autoSprint = !AboveHandClient.autoSprint);
         add(() -> "HUD: " + onOff(AboveHandClient.hud),
                 () -> AboveHandClient.hud = !AboveHandClient.hud);
+        add(() -> "Storage ESP: " + onOff(AboveHandClient.storageEsp),
+                () -> AboveHandClient.storageEsp = !AboveHandClient.storageEsp);
+        add(() -> "Shulker ESP: " + onOff(AboveHandClient.shulkerEsp),
+                () -> AboveHandClient.shulkerEsp = !AboveHandClient.shulkerEsp);
+        add(() -> "Mob ESP: " + onOff(AboveHandClient.mobEsp),
+                () -> AboveHandClient.mobEsp = !AboveHandClient.mobEsp);
+        add(() -> "Tracers: " + onOff(AboveHandClient.tracers),
+                () -> AboveHandClient.tracers = !AboveHandClient.tracers);
+        add(() -> "AutoMine: " + onOff(AboveHandClient.autoMine), () -> {
+            AboveHandClient.autoMine = !AboveHandClient.autoMine;
+            if (!AboveHandClient.autoMine) minecraft.options.keyAttack.setDown(false);
+        });
         add(() -> "Set waypoint here", () -> {
             if (minecraft.player != null) AboveHandClient.waypoint = minecraft.player.blockPosition();
         });
@@ -37,7 +49,7 @@ public class MenuScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal(label.get()), button -> {
             action.run();
             button.setMessage(Component.literal(label.get()));
-        }).bounds(width / 2 - 80, height / 2 - 60 + row++ * 24, 160, 20).build());
+        }).bounds(width / 2 - 80, height / 2 - 120 + row++ * 24, 160, 20).build());
     }
 
     private static String onOff(boolean on) {

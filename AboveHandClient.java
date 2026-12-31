@@ -14,6 +14,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -22,10 +24,14 @@ import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 public class AboveHandClient implements ClientModInitializer {
     // Which features are switched on
     static boolean chunkFinder, fullbright, autoSprint;
+    static boolean storageEsp, shulkerEsp, mobEsp, tracers, autoMine;
+    private final List<BlockPos> storage = new ArrayList<>();
+    private final List<BlockPos> shulkers = new ArrayList<>();
     static boolean hud = true;
     static BlockPos waypoint, death;
     // Corner of each chunk that has storage, at the height of the lowest one
@@ -41,6 +47,8 @@ public class AboveHandClient implements ClientModInitializer {
             while (menuKey.consumeClick()) mc.gui.setScreen(new MenuScreen());
             if (mc.player == null || mc.level == null) {
                 found.clear();
+                storage.clear();
+                shulkers.clear();
                 waypoint = null;
                 death = null;
                 return;
@@ -53,10 +61,12 @@ public class AboveHandClient implements ClientModInitializer {
             if (fullbright) {
                 mc.player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 400, 0, false, false));
             }
-            if (chunkFinder) {
+            // AutoMine holds the attack button down for you
+            if (autoMine && mc.gui.screen() == null) mc.options.keyAttack.setDown(true);
+            if (chunkFinder || storageEsp || shulkerEsp || tracers) {
                 if (ticks++ % 20 == 0) scan(mc);
-                draw(mc);
             }
+            if (chunkFinder || storageEsp || shulkerEsp || mobEsp || tracers) draw(mc);
         });
 
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("above_hand_client", "hud"), this::drawHud);
@@ -65,6 +75,8 @@ public class AboveHandClient implements ClientModInitializer {
     // Look at loaded chunks around you for chests, hoppers and shulker boxes
     private void scan(Minecraft mc) {
         found.clear();
+        storage.clear();
+        shulkers.clear();
         int px = mc.player.blockPosition().getX() >> 4;
         int pz = mc.player.blockPosition().getZ() >> 4;
         for (int x = px - 8; x <= px + 8; x++) {
@@ -72,25 +84,58 @@ public class AboveHandClient implements ClientModInitializer {
                 LevelChunk chunk = mc.level.getChunkSource().getChunkNow(x, z);
                 if (chunk == null) continue;
                 int lowest = Integer.MAX_VALUE;
+                int chests = 0;
                 for (BlockEntity be : chunk.getBlockEntities().values()) {
                     if (be instanceof ChestBlockEntity || be instanceof HopperBlockEntity
                             || be instanceof ShulkerBoxBlockEntity) {
                         lowest = Math.min(lowest, be.getBlockPos().getY());
+                        if (be instanceof ChestBlockEntity) chests++;
+                        if (be instanceof ShulkerBoxBlockEntity) shulkers.add(be.getBlockPos());
+                        else storage.add(be.getBlockPos());
                     }
                 }
-                if (lowest != Integer.MAX_VALUE) found.add(new BlockPos(x * 16, lowest, z * 16));
+                // Chunk Finder ignores chunks with fewer than 4 chests
+                if (chests >= 4) found.add(new BlockPos(x * 16, lowest, z * 16));
             }
         }
     }
 
-    // Big red square, visible through the ground
+    // Draws the boxes and lines, visible through walls
     private void draw(Minecraft mc) {
         try (var ignored = mc.collectPerTickGizmos()) {
-            for (BlockPos p : found) {
-                AABB square = new AABB(p.getX(), p.getY(), p.getZ(), p.getX() + 16, p.getY() + 0.2, p.getZ() + 16);
-                Gizmos.cuboid(square, GizmoStyle.strokeAndFill(0xFFFF0000, 3.0F, 0x40FF0000)).setAlwaysOnTop();
+            if (chunkFinder) {
+                for (BlockPos p : found) {
+                    // A tall red column from the lowest storage block up to the sky
+                    AABB column = new AABB(p.getX(), p.getY(), p.getZ(), p.getX() + 16, 320, p.getZ() + 16);
+                    Gizmos.cuboid(column, GizmoStyle.strokeAndFill(0xFFFF0000, 3.0F, 0x20FF0000)).setAlwaysOnTop();
+                }
+            }
+            if (storageEsp) {
+                for (BlockPos p : storage) box(new AABB(p), 0xFFFFAA00);
+            }
+            if (shulkerEsp) {
+                for (BlockPos p : shulkers) box(new AABB(p), 0xFFFF55FF);
+            }
+            if (mobEsp) {
+                for (Entity e : mc.level.entitiesForRendering()) {
+                    if (e instanceof Mob) box(e.getBoundingBox(), 0xFF55FF55);
+                }
+            }
+            if (tracers) {
+                // Lines start just in front of your eyes
+                Vec3 start = mc.player.getEyePosition().add(mc.player.getViewVector(1.0F));
+                for (BlockPos p : storage) line(start, p, 0xFFFFAA00);
+                for (BlockPos p : shulkers) line(start, p, 0xFFFF55FF);
             }
         }
+    }
+
+    private void box(AABB area, int color) {
+        Gizmos.cuboid(area, GizmoStyle.stroke(color, 2.0F)).setAlwaysOnTop();
+    }
+
+    private void line(Vec3 start, BlockPos end, int color) {
+        Gizmos.line(start, Vec3.atCenterOf(end), color, 1.5F).setAlwaysOnTop();
     }
 
     private void drawHud(GuiGraphicsExtractor g) {
@@ -104,6 +149,11 @@ public class AboveHandClient implements ClientModInitializer {
         if (chunkFinder) lines.add("Chunk Finder: " + found.size() + " found");
         if (fullbright) lines.add("Fullbright");
         if (autoSprint) lines.add("AutoSprint");
+        if (storageEsp) lines.add("Storage ESP");
+        if (shulkerEsp) lines.add("Shulker ESP");
+        if (mobEsp) lines.add("Mob ESP");
+        if (tracers) lines.add("Tracers");
+        if (autoMine) lines.add("AutoMine");
         if (waypoint != null) lines.add("Waypoint " + waypoint.toShortString());
         if (death != null) lines.add("Last death " + death.toShortString());
 

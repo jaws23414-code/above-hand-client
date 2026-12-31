@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "above_hand_client",
+  "version": "1.0.0",
+  "name": "Above Hand Client",
+  "environment": "client",
+  "entrypoints": { "client": ["abovehand.AboveHandClient"] },
+  "depends": { "fabricloader": "*", "minecraft": "~26.4", "fabric-api": "*" }
+}
